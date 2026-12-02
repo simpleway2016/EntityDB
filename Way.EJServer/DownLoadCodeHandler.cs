@@ -41,14 +41,6 @@ namespace Way.EJServer
                     db.Update(database);
 
                     var tables = db.DBTable.Where(m => m.DatabaseID == databaseid).ToList();
-                    System.IO.BinaryWriter bw = new System.IO.BinaryWriter(connectInfo.Response);
-                    bw.Write("start");
-
-                    var invokingDB = Way.EntityDB.Design.DBHelper.CreateInvokeDatabase(database);
-                    IDatabaseDesignService dbservice = Way.EntityDB.Design.DBHelper.CreateDatabaseDesignService((Way.EntityDB.DatabaseType)(int)database.dbType);
-
-
-                    bw.Write(1);
                     ICodeBuilder codeBuilder = new CodeBuilder();
                     var columnToLower = !database.NameSpace.Contains("$not lower$");
                     if (connectInfo.Request.Query.ContainsKey("namespace"))
@@ -70,17 +62,34 @@ namespace Way.EJServer
                     namespaceCode.AddUsing("Way.EntityDB.Attributes");
                     namespaceCode.AddUsing("System.Diagnostics.CodeAnalysis");
                     namespaceCode.AddBeforeCode("");
-                    codeBuilder.BuilderDB(db, database, namespaceCode2, tables);
+                    try
+                    {
+                        codeBuilder.BuilderDB(db, database, namespaceCode2, tables);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException($"生成数据库 {database.Name} 的模型失败：{ex.GetBaseException().Message}", ex);
+                    }
 
                     List<string> foreignKeys = new List<string>();
                     foreach (var table in tables)
                     {
-                        codeBuilder.BuildTable(db, columnToLower, namespaceCode, table, foreignKeys);
+                        try
+                        {
+                            codeBuilder.BuildTable(db, columnToLower, namespaceCode, table, foreignKeys);
+                        }
+                        catch (Exception ex)
+                        {
+                            throw new InvalidOperationException($"生成表 {table.Name} 的模型失败：{ex.GetBaseException().Message}", ex);
+                        }
                     }
 
-                    bw.Write("code.cs");
                     string code = namespaceCode.Build() + "\r\n" + namespaceCode2.Build();
                     byte[] bs = System.Text.Encoding.UTF8.GetBytes(code);
+                    var bw = new System.IO.BinaryWriter(connectInfo.Response);
+                    bw.Write("start");
+                    bw.Write(1);
+                    bw.Write("code.cs");
                     bw.Write(bs.Length);
                     bw.Write(bs);
 

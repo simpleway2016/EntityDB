@@ -8,8 +8,15 @@ public static class FileTransfers
     public static async Task<byte[]> GenerateCodeAsync(ServerConnection connection, int databaseId, string kind, string filePath, string? nameSpace = null)
     {
         var page = kind switch { "model" => "DownloadDatabaseCode.aspx", "simple" => "DownLoadSimpleCodeHandler.aspx", "minimal" => "DownLoadVerySimpleCodeHandler.aspx", _ => throw new ArgumentException("kind 必须是 model、simple 或 minimal。") };
-        return await connection.TransferAsync($"{page}?databaseid={databaseId}&filepath={Uri.EscapeDataString(filePath)}" +
-            (nameSpace == null ? "" : "&namespace=" + Uri.EscapeDataString(nameSpace)), readResponse: ReadCodeAsync);
+        try
+        {
+            return await connection.TransferAsync($"{page}?databaseid={databaseId}&filepath={Uri.EscapeDataString(filePath)}" +
+                (nameSpace == null ? "" : "&namespace=" + Uri.EscapeDataString(nameSpace)), readResponse: ReadCodeAsync);
+        }
+        catch (EndOfStreamException ex)
+        {
+            throw new InvalidDataException("服务器返回的代码包提前结束，生成过程可能失败或下载已中断。请更新 EJServer 后重试，以获取具体的生成错误。", ex);
+        }
     }
 
     private static async Task<byte[]> ReadCodeAsync(Stream stream, CancellationToken cancellation, Action<string, double?> report)
@@ -45,6 +52,9 @@ public static class FileTransfers
         string fileName;
         while ((fileName = await ReadStringAsync()) != ":end")
         {
+            // Legacy servers append their error as a string after already writing the package header.
+            if (!fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("服务器生成模型失败：" + fileName);
             if (read >= count) throw new InvalidDataException("代码包文件数量无效。");
             int length = await ReadIntAsync();
             if (length < 0) throw new InvalidDataException("代码包长度无效。");

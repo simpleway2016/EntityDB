@@ -144,6 +144,19 @@ internal static class Program
             var code = await http.GetStringAsync($"/api/connections/{aId}/code?databaseId=1&kind={kind}");
             Assert(code == "// generated", "Binary code download decoded: " + kind);
         }
+        foreach (var errorPath in new[] { "error.cs", "legacy-error.cs", "truncated.cs" })
+        {
+            try
+            {
+                await FileTransfers.GenerateCodeAsync(workspace.Get(aId), 1, "model", errorPath);
+                Assert(false, "Invalid code download must fail");
+            }
+            catch (InvalidDataException ex)
+            {
+                Assert(errorPath == "truncated.cs" ? ex.Message.Contains("提前结束") : ex.Message.Contains("模拟生成失败"),
+                    "Code download explains server errors and truncated responses: " + errorPath);
+            }
+        }
         var downloadActivities = new System.Collections.Concurrent.ConcurrentQueue<ConnectionActivity>();
         void TrackDownload(ConnectionActivity activity) => downloadActivities.Enqueue(activity);
         workspace.Get(aId).ActivityChanged += TrackDownload;
@@ -610,6 +623,14 @@ internal sealed class FakeServer : IAsyncDisposable
         {
             server.LastCookie = request.Headers.Cookie.ToString();
             using var buffer = new MemoryStream(); using var writer = new BinaryWriter(buffer, Encoding.UTF8, true);
+            var filePath = request.Query["filepath"].ToString();
+            if (filePath is "error.cs" or "legacy-error.cs" or "truncated.cs")
+            {
+                if (filePath != "error.cs") { writer.Write("start"); writer.Write(1); }
+                if (filePath != "truncated.cs") writer.Write("模拟生成失败：字段配置无效");
+                writer.Flush();
+                return Results.Bytes(buffer.ToArray());
+            }
             if (page == "DownloadTableData.aspx")
             {
                 writer.Write("[\"Accounts\"]"); writer.Write("[1]"); writer.Write("Accounts"); writer.Write("{\"id\":1}"); writer.Write(":end");

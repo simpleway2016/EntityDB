@@ -40,14 +40,6 @@ namespace Way.EJServer
                     db.Update(database);
 
                     var tables = db.DBTable.Where(m => m.DatabaseID == databaseid).ToList();
-                    System.IO.BinaryWriter bw = new System.IO.BinaryWriter(connectInfo.Response);
-                    bw.Write("start");
-
-                    var invokingDB = Way.EntityDB.Design.DBHelper.CreateInvokeDatabase(database);
-                    IDatabaseDesignService dbservice = Way.EntityDB.Design.DBHelper.CreateDatabaseDesignService((Way.EntityDB.DatabaseType)(int)database.dbType);
-
-
-                    bw.Write(1);
                     ICodeBuilder codeBuilder = new CodeBuilder();
 
                     if (connectInfo.Request.Query.ContainsKey("namespace"))
@@ -68,8 +60,11 @@ namespace Way.EJServer
                         codeBuilder.BuildSimpleTable(db, codeNamespace, table);
                     }
 
-                    bw.Write("code.cs");
                     byte[] bs = System.Text.Encoding.UTF8.GetBytes(codeNamespace.Build());
+                    var bw = new System.IO.BinaryWriter(connectInfo.Response);
+                    bw.Write("start");
+                    bw.Write(1);
+                    bw.Write("code.cs");
                     bw.Write(bs.Length);
                     bw.Write(bs);
 
