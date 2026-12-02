@@ -209,7 +209,8 @@ namespace Way.EJServer
             data.Database = databaseObj;
             data.Modules = db.DBModule.Where(m => m.DatabaseID == databaseObj.id).ToArray();
             data.Tables = db.DBTable.Where(m => m.DatabaseID == databaseObj.id).ToArray();
-            var tableids = data.Tables.Select(m => m.id.Value).ToArray();
+            // List.Contains keeps EF's expression tree free of the span-based array overload.
+            var tableids = data.Tables.Select(m => m.id.Value).ToList();
             data.TableInModules = db.TableInModule.Where(m => tableids.Contains(m.TableID.Value)).ToArray();
             data.IDXIndexes = db.IDXIndex.Where(m => tableids.Contains(m.TableID.Value)).ToArray();
             data.DBDeleteConfigs = db.DBDeleteConfig.Where(m => tableids.Contains(m.TableID.Value)).ToArray();
