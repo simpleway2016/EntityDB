@@ -96,7 +96,7 @@ public static class FileTransfers
         CheckResult(response);
     }
     public static async Task ImportDesignAsync(ServerConnection connection, int projectId, byte[] content) =>
-        CheckResult(await connection.TransferAsync($"ImportCSFileHandler.aspx?projectid={projectId}", content));
+        CheckResult(await connection.TransferAsync($"ImportCSFileHandler.aspx?projectid={projectId}", DesignImport.Prepare(content)));
     private static void CheckResult(byte[] response)
     {
         var text = Encoding.UTF8.GetString(response).Trim();

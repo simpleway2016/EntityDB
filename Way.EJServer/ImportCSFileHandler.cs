@@ -29,7 +29,7 @@ namespace Way.EJServer
                 int projectid = Convert.ToInt32(connectInfo.Request.Query["projectid"]);
           
                 byte[] bs = new byte[connectInfo.Request.ContentLength];
-                connectInfo.Request.Body.Read(bs, 0, bs.Length);
+                connectInfo.Request.Body.ReadExactly(bs, 0, bs.Length);
                 ImportDesign(projectid, bs, connectInfo);
 
                 connectInfo.Response.Write("ok\r\n");
@@ -69,12 +69,14 @@ namespace Way.EJServer
 
                 StringBuilder actioncontent = new StringBuilder();
                 bufferStarted = false;
+                sr.DiscardBufferedData();
                 ms.Position = 0;
                 while (true)
                 {
-                    var line = sr.ReadLine().Trim();
+                    var line = sr.ReadLine();
                     if (line == null)
                         break;
+                    line = line.Trim();
                     if (line.StartsWith("return result.ToString()"))
                         break;
                     if (bufferStarted)
@@ -191,9 +193,12 @@ namespace Way.EJServer
                         #region TableInModules
                         foreach (var tableInModule in designData.TableInModules)
                         {
+                            var module = designData.Modules.FirstOrDefault(m => (int)m.BackupChangedProperties["id"].OriginalValue == tableInModule.ModuleID);
+                            // Exported layouts can retain positions from modules that have been deleted.
+                            if (module == null) continue;
                             tableInModule.BackupChangedProperties.Add("id", new DataValueChangedItem() { OriginalValue = tableInModule.id.Value });
                             tableInModule.TableID = designData.Tables.FirstOrDefault(m => (int)m.BackupChangedProperties["id"].OriginalValue == tableInModule.TableID.Value).id;
-                            tableInModule.ModuleID = designData.Modules.FirstOrDefault(m => (int)m.BackupChangedProperties["id"].OriginalValue == tableInModule.ModuleID.Value).id;
+                            tableInModule.ModuleID = module.id;
                             db.Insert(tableInModule);
                         }
                         #endregion

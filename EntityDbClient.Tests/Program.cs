@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -49,6 +50,23 @@ internal static class Program
 
     private static async Task IntegrationAsync(string directory)
     {
+        var importDesign = JsonNode.Parse("""{"Database":{"id":1},"Modules":[{"id":2}],"Tables":[{"id":3}],"DBColumns":[{"id":4,"TableID":3}],"TableInModules":[{"id":5,"TableID":3,"ModuleID":2},{"id":6,"TableID":3,"ModuleID":27}]}""")!;
+        using var designBuffer = new MemoryStream();
+        using (var zip = new GZipStream(designBuffer, CompressionMode.Compress, leaveOpen: true))
+            zip.Write(Encoding.UTF8.GetBytes(importDesign.ToJsonString()));
+        var designSource = Encoding.UTF8.GetBytes("// generated C#\r\n/*<design>\r\n" + Convert.ToBase64String(designBuffer.ToArray()) + "\r\n<design>*/\r\n// history stays intact");
+        var prepared = DesignImport.Prepare(designSource);
+        var preparedText = Encoding.UTF8.GetString(prepared);
+        var packed = preparedText.Split("/*<design>")[1].Split("<design>*/")[0];
+        using var importBuffer = new MemoryStream(Convert.FromBase64String(packed));
+        using var importZip = new GZipStream(importBuffer, CompressionMode.Decompress);
+        var restoredDesign = JsonNode.Parse(importZip)!;
+        Assert(restoredDesign["TableInModules"]!.AsArray().Count == 1 && restoredDesign["TableInModules"]![0]!["id"]!.GetValue<int>() == 5,
+            "Design import removes only placements referencing missing modules");
+        importDesign["TableInModules"]!.AsArray().RemoveAt(1);
+        Assert(JsonNode.DeepEquals(importDesign, restoredDesign) && preparedText.StartsWith("// generated C#\r\n") &&
+            preparedText.EndsWith("// history stays intact"), "Design import preserves schema, generated source and history");
+        Assert(ReferenceEquals(prepared, DesignImport.Prepare(prepared)), "Valid design import is unchanged on retry");
         var downloads = new CodeDownloadStore(directory);
         downloads.Remember("https://example.com/", 1, "model", "Shop.Core", @"D:\Core\Models.cs");
         downloads.Remember("https://example.com", 1, "model", "Shop.Admin", @"D:\Admin\Models.cs");
